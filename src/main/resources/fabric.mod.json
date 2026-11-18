@@ -1,0 +1,39 @@
+{
+    "schemaVersion": 1,
+    "id": "netenoughbandwidthfabric",
+    "version": "${version}",
+    "name": "NotEnoughBandwidthFabric",
+    "description": "Fabric version of NotEnoughBandwidth mod. Original by USS-Shenzhou.",
+    "authors": [],
+    "contact": {},
+    "license": "GPL-3.0",
+    "icon": "assets/netenoughbandwidthfabric/icon.png",
+    "environment": "*",
+    "entrypoints": {
+        "client": [
+            {
+                "value": "net.astrorbits.client.NotEnoughBandwidthClient",
+                "adapter": "kotlin"
+            }
+        ],
+        "main": [
+            {
+                "value": "net.astrorbits.NotEnoughBandwidthMain",
+                "adapter": "kotlin"
+            }
+        ]
+    },
+    "mixins": [
+        "netenoughbandwidthfabric.mixins.json",
+        {
+            "config": "netenoughbandwidthfabric.client.mixins.json",
+            "environment": "client"
+        }
+    ],
+    "depends": {
+        "fabricloader": ">=${loader_version}",
+        "fabric-language-kotlin": ">=${kotlin_loader_version}",
+        "fabric-api": "*",
+        "minecraft": "${minecraft_version}"
+    }
+}
