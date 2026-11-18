@@ -1,4 +1,6 @@
-/.gradle
-/build
-/run
 /.idea
+/build
+/.gradle
+/run
+/.tmp
+/.kotlin

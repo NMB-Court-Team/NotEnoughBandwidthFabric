@@ -12,13 +12,13 @@
     "entrypoints": {
         "client": [
             {
-                "value": "net.astrorbits.client.NotEnoughBandwidthClient",
+                "value": "net.astrorbits.notenoughbandwidth.client.NotEnoughBandwidthClient",
                 "adapter": "kotlin"
             }
         ],
         "main": [
             {
-                "value": "net.astrorbits.NotEnoughBandwidthMain",
+                "value": "net.astrorbits.notenoughbandwidth.NotEnoughBandwidthMain",
                 "adapter": "kotlin"
             }
         ]
