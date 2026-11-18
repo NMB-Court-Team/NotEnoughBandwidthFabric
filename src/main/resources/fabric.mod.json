@@ -3,10 +3,13 @@
     "id": "notenoughbandwidth",
     "version": "${version}",
     "name": "Not Enough Bandwidth",
-    "description": "Compresses play-phase traffic with compact headers, zstd aggregation, and a delayed chunk cache. Original by USS-Shenzhou.",
-    "authors": [],
+    "description": "A Fabric modification of USS_Shenzhou's NeoForge mod Not Enough Bandwidth. Compresses play-phase traffic with compact headers, zstd aggregation, and a delayed chunk cache.",
+    "authors": [
+        "USS_Shenzhou",
+        "NMB Court Team"
+    ],
     "contact": {},
-    "license": "GPL-3.0",
+    "license": "GPL-3.0-or-later",
     "icon": "assets/notenoughbandwidth/icon.png",
     "environment": "*",
     "accessWidener": "notenoughbandwidth.accesswidener",

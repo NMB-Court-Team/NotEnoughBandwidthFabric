@@ -1,4 +1,10 @@
-Copyright (c) 2026 NMB Court Team
+Not Enough Bandwidth Fabric
+
+Copyright (C) 2025 USS_Shenzhou
+Copyright (C) 2026 NMB Court Team
+
+This is a modified work, made in 2026, of the NeoForge mod Not Enough Bandwidth
+by USS_Shenzhou, <https://github.com/USS-Shenzhou/NotEnoughBandwidth>.
 
 This program is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
@@ -11,7 +17,13 @@ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with this program.  If not, see <http://www.gnu.org/licenses/>
+along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+Additional Permissions
+
+a) As a game player, when you load and play this program in Minecraft, this license automatically grants you all rights necessary, which are not covered in the GPL-3.0 license, or are prohibited by the GPL-3.0 license, for the normal loading and playing of this program in Minecraft. In case of conflicts between the GPL-3.0 license and the Minecraft EULA or other Mojang/Microsoft terms, the latter shall prevail.
+
+The bundled zstd-jni library is under the BSD-2-Clause license in LICENSE.zstd-jni.
 
 
 
