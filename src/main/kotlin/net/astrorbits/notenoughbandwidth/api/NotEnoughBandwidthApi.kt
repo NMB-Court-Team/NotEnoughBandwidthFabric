@@ -31,7 +31,8 @@ object NotEnoughBandwidthEvents {
      * 注册去重提取器。提取器在快照之后一直使用。
      *
      * 每次 20ms 聚合新建一张 [DedupTable]，提取器不按窗口重建。
-     * 本模组不注册提取器。告示牌、讲台、地图和文本展示实体要由使用方自己注册。
+     * 正式玩法不注册提取器。稳定性测试只给 `notenoughbandwidth:stability_probe` 登记一个。
+     * 告示牌、讲台、地图和文本展示实体要由使用方自己注册。
      * 同一个 id 只保留先加入的那个。
      */
     val REGISTER_DEDUP_EXTRACTOR: Event<RegisterDedupExtractor> = EventFactory.createArrayBacked(RegisterDedupExtractor::class.java) { listeners ->

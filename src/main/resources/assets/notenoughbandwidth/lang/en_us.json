@@ -23,5 +23,11 @@
   "notenoughbandwidth.stat.size_mib.unit": "MiB",
   "notenoughbandwidth.stat.size_gib": "%s %s",
   "notenoughbandwidth.stat.size_gib.unit": "GiB",
-  "notenoughbandwidth.connection.missing": "The other side does not have Not Enough Bandwidth. The connection is closed."
+  "notenoughbandwidth.connection.missing": "The other side does not have Not Enough Bandwidth. The connection is closed.",
+  "notenoughbandwidth.stability.no_player": "A player must run this command.",
+  "notenoughbandwidth.stability.local": "This connection is local or in-memory and cannot be used for this test. Use a dedicated server and a client.",
+  "notenoughbandwidth.stability.busy": "A stability test is already running.",
+  "notenoughbandwidth.stability.started": "Stability test started. It lasts up to about two minutes. Stay in this world.",
+  "notenoughbandwidth.stability.pass": "Stability test passed. Probes %s, direct %s, %s ms.",
+  "notenoughbandwidth.stability.fail": "Stability test failed: %s"
 }

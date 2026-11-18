@@ -59,7 +59,12 @@ class StatQueryPayload : CustomPacketPayload {
 
     companion object {
         val TYPE: CustomPacketPayload.Type<StatQueryPayload> = CustomPacketPayload.Type(NotEnoughBandwidthMain.id("stat_query"))
-        val CODEC: StreamCodec<RegistryFriendlyByteBuf, StatQueryPayload> = StreamCodec.unit(StatQueryPayload())
+
+        /** 查询包没有正文。任意实例都能编码，解码得到一个新实例。 */
+        val CODEC: StreamCodec<RegistryFriendlyByteBuf, StatQueryPayload> = StreamCodec.of(
+            { _, _ -> },
+            { _ -> StatQueryPayload() },
+        )
     }
 }
 

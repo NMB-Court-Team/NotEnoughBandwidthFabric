@@ -7,10 +7,13 @@ import net.astrorbits.notenoughbandwidth.NotEnoughBandwidthMain
 import net.astrorbits.notenoughbandwidth.api.AggregationHooks
 import net.astrorbits.notenoughbandwidth.api.DedupTable
 import net.astrorbits.notenoughbandwidth.config.NotEnoughBandwidthConfig
+import net.astrorbits.notenoughbandwidth.network.Connections
 import net.astrorbits.notenoughbandwidth.network.PlayPayloadSync
 import net.astrorbits.notenoughbandwidth.runtime.NebScheduler
+import net.astrorbits.notenoughbandwidth.stability.StabilityAggregate
 import net.astrorbits.notenoughbandwidth.stat.TrafficStats
 import net.astrorbits.notenoughbandwidth.zstd.ZstdContexts
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking
 import net.minecraft.network.Connection
 import net.minecraft.network.ConnectionProtocol
 import net.minecraft.network.PacketDecoder
@@ -40,6 +43,20 @@ object Aggregation {
 
     fun start() {
         NebScheduler.startFlush { flushAll() }
+    }
+
+    /** 玩法阶段收到聚合包后解开，交给这条连接的监听器处理。 */
+    fun registerReceivers() {
+        ServerPlayNetworking.registerGlobalReceiver(PacketAggregationPayload.TYPE) { payload, context ->
+            val listener = context.player().connection
+            // 子包在这条线程上同步分发，探针用这个标记判断自己是不是从聚合里解开的。
+            StabilityAggregate.inside.set(true)
+            try {
+                payload.handle(Connections.of(listener), listener)
+            } finally {
+                StabilityAggregate.inside.set(false)
+            }
+        }
     }
 
     @JvmStatic
@@ -243,12 +260,19 @@ class PacketAggregationPayload : CustomPacketPayload {
             return
         }
         TrafficStats.inRaw(bakedSize - data.readableBytes())
-        val compressed = data.readBoolean()
-        val raw = if (compressed) {
-            val size = data.readVarInt()
-            RegistryFriendlyByteBuf(ZstdContexts.decompress(connection, data, size), data.registryAccess())
-        } else {
-            RegistryFriendlyByteBuf(data.retainedSlice(), data.registryAccess())
+        val raw = try {
+            val compressed = data.readBoolean()
+            if (compressed) {
+                val size = data.readVarInt()
+                RegistryFriendlyByteBuf(ZstdContexts.decompress(connection, data, size), data.registryAccess())
+            } else {
+                RegistryFriendlyByteBuf(data.retainedSlice(), data.registryAccess())
+            }
+        } catch (exception: Exception) {
+            data.release()
+            inbound = null
+            NotEnoughBandwidthMain.LOGGER.error("Skipped: Failed to read aggregated packets.", exception)
+            return
         }
         TrafficStats.inRaw(raw.readableBytes())
         val index = PlayPayloadSync.index(connection)

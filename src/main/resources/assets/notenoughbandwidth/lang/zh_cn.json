@@ -23,5 +23,11 @@
   "notenoughbandwidth.stat.size_mib.unit": "MiB",
   "notenoughbandwidth.stat.size_gib": "%s %s",
   "notenoughbandwidth.stat.size_gib.unit": "GiB",
-  "notenoughbandwidth.connection.missing": "对端没有安装 Not Enough Bandwidth，连接已关闭。"
+  "notenoughbandwidth.connection.missing": "对端没有安装 Not Enough Bandwidth，连接已关闭。",
+  "notenoughbandwidth.stability.no_player": "这个命令要由玩家执行。",
+  "notenoughbandwidth.stability.local": "这条连接是本地通道或内存连接，不能用来做这次测试。请用专用服务器和客户端。",
+  "notenoughbandwidth.stability.busy": "稳定性测试已经在进行。",
+  "notenoughbandwidth.stability.started": "稳定性测试已开始，最多约两分钟。请留在这个世界里。",
+  "notenoughbandwidth.stability.pass": "稳定性测试通过。探针 %s，直通 %s，耗时 %s 毫秒。",
+  "notenoughbandwidth.stability.fail": "稳定性测试失败：%s"
 }

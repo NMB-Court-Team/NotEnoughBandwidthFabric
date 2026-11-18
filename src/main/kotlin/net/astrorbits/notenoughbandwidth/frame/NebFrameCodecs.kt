@@ -40,7 +40,7 @@ class NebVarintLengthFieldPrepender : Varint21LengthFieldPrepender() {
 /**
  * 读取最多 4 字节的帧长度。
  *
- * 长度超过 [NotEnoughBandwidthConfig.maxPacketSize] 时断开这条连接。长度为 0 视为损坏帧。
+ * 长度超过 [NotEnoughBandwidthConfig.maxPacketSize] 时抛出 [CorruptedFrameException]，由连接的异常处理关闭这条连接。长度为 0 视为损坏帧。
  */
 class NebVarintFrameDecoder(monitor: BandwidthDebugMonitor?) : Varint21FrameDecoder(monitor) {
     private val helperBuf: ByteBuf = Unpooled.directBuffer(NebVarintLengthFieldPrepender.MAX_BYTES)
@@ -60,7 +60,7 @@ class NebVarintFrameDecoder(monitor: BandwidthDebugMonitor?) : Varint21FrameDeco
         val length = VarInt.read(helperBuf)
         val maxSize = NotEnoughBandwidthConfig.get().maxPacketSizeByte()
         if (length > maxSize) {
-            throw EncoderException("NEB: Packet too large: size $length is over $maxSize")
+            throw CorruptedFrameException("NEB: Packet too large: size $length is over $maxSize")
         }
         if (length == 0) {
             throw CorruptedFrameException("Frame length cannot be zero")

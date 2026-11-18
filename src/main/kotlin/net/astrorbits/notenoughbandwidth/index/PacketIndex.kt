@@ -58,18 +58,30 @@ class PacketIndex(vanilla: List<Identifier>, custom: List<Identifier>, knownFull
 
     fun read(buf: FriendlyByteBuf): Identifier {
         val seen = buf.readerIndex()
-        try {
-            val peeked = FriendlyByteBuf(buf.slice())
-            val identifier = peeked.readIdentifier()
-            if (identifier.toString() in readableNames) {
-                return buf.readIdentifier()
-            }
-        } catch (_: Exception) {
-            buf.readerIndex(seen)
+        val fullName = peekIdentifier(buf)
+        if (fullName != null && fullName in readableNames) {
+            return buf.readIdentifier()
         }
         val namespace = buf.readVarInt()
         val path = buf.readVarInt()
-        return Identifier.fromNamespaceAndPath(namespaces[namespace], paths[namespace][path])
+        val pathsInNamespace = paths.getOrNull(namespace)
+        if (pathsInNamespace != null && path in pathsInNamespace.indices) {
+            return Identifier.fromNamespaceAndPath(namespaces[namespace], pathsInNamespace[path])
+        }
+        // 完整标识不在已知名字里时，长度 VarInt 会被当成 namespace id。越界就回到完整标识。
+        buf.readerIndex(seen)
+        return buf.readIdentifier()
+    }
+
+    private fun peekIdentifier(buf: FriendlyByteBuf): String? {
+        val seen = buf.readerIndex()
+        return try {
+            FriendlyByteBuf(buf.slice()).readIdentifier().toString()
+        } catch (_: Exception) {
+            null
+        } finally {
+            buf.readerIndex(seen)
+        }
     }
 
     private fun contains(type: Identifier): Boolean {
@@ -100,6 +112,18 @@ class PacketIndex(vanilla: List<Identifier>, custom: List<Identifier>, knownFull
     companion object {
         private const val RESERVED_NAMESPACE = "ILLEGAL"
         private const val MAX_IDS = 4096
+
+        // 这张表在 validPackets 和 vanillaPackets 初始化时被读取，因此排在这两个集合之前。
+        private val PACKET_TYPE_CLASSES = listOf(
+            GamePacketTypes::class.java,
+            CommonPacketTypes::class.java,
+            ConfigurationPacketTypes::class.java,
+            LoginPacketTypes::class.java,
+            HandshakePacketTypes::class.java,
+            StatusPacketTypes::class.java,
+            PingPacketTypes::class.java,
+            CookiePacketTypes::class.java,
+        )
         private val validPackets: Set<String> = collectValidPackets()
         private val vanillaPackets: List<Identifier> = collectVanillaPackets()
 
@@ -128,17 +152,6 @@ class PacketIndex(vanilla: List<Identifier>, custom: List<Identifier>, knownFull
             }
             return found
         }
-
-        private val PACKET_TYPE_CLASSES = listOf(
-            GamePacketTypes::class.java,
-            CommonPacketTypes::class.java,
-            ConfigurationPacketTypes::class.java,
-            LoginPacketTypes::class.java,
-            HandshakePacketTypes::class.java,
-            StatusPacketTypes::class.java,
-            PingPacketTypes::class.java,
-            CookiePacketTypes::class.java,
-        )
 
         init {
             NotEnoughBandwidthMain.LOGGER.debug("Collected {} vanilla packet types for the compact header.", vanillaPackets.size)
