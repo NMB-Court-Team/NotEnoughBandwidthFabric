@@ -17,39 +17,58 @@ base {
 val targetJavaVersion = 25
 java {
     toolchain.languageVersion = JavaLanguageVersion.of(targetJavaVersion)
-    // Loom will automatically attach sourcesJar to a RemapSourcesJar task and to the "build" task
-    // if it is present.
-    // If you remove this line, sources will not be generated.
+    // 保留 sourcesJar 时，Loom 会把它接到 RemapSourcesJar，并让 build 依赖它。
+    // 删掉 withSourcesJar() 后不再生成源码 jar。
     withSourcesJar()
 }
 
 loom {
     splitEnvironmentSourceSets()
+    accessWidenerPath = file("src/main/resources/notenoughbandwidth.accesswidener")
 
     mods {
-        register("netenoughbandwidthfabric") {
+        register("notenoughbandwidth") {
             sourceSet("main")
             sourceSet("client")
         }
+    }
+
+    runs.named("client").configure {
+        runDirectory.set(file("run-client"))
+        programArguments.addAll(
+            "--username",
+            "DevPlayer",
+            "--uuid",
+            "1-0-1-0-1",
+            "--width",
+            "2880",
+            "--height",
+            "1920"
+        )
+    }
+
+    runs.named("server").configure {
+        runDirectory.set(file("run-server"))
     }
 }
 
 
 repositories {
-    // Add repositories to retrieve artifacts from in here.
-    // You should only use this when depending on other mods because
-    // Loom adds the essential maven repositories to download Minecraft and libraries from automatically.
-    // See https://docs.gradle.org/current/userguide/declaring_repositories.html
-    // for more information about repositories.
+    mavenCentral()
 }
 
 dependencies {
-    // To change the versions see the gradle.properties file
+    // 版本写在 gradle.properties。
     minecraft("com.mojang:minecraft:${project.property("minecraft_version")}")
     implementation("net.fabricmc:fabric-loader:${project.property("loader_version")}")
     implementation("net.fabricmc:fabric-language-kotlin:${project.property("kotlin_loader_version")}")
 
     implementation("net.fabricmc.fabric-api:fabric-api:${project.property("fabric_version")}")
+
+    // fabric-language-kotlin 已在运行时带上同版本协程，这里只给编译用。
+    compileOnly("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
+    implementation("com.github.luben:zstd-jni:1.5.7-28")
+    include("com.github.luben:zstd-jni:1.5.7-28")
 }
 
 tasks.processResources {
@@ -69,10 +88,7 @@ tasks.processResources {
 }
 
 tasks.withType<JavaCompile>().configureEach {
-    // ensure that the encoding is set to UTF-8, no matter what the system default is
-    // this fixes some edge cases with special characters not displaying correctly
-    // see http://yodaconditions.net/blog/fix-for-java-file-encoding-problems-with-gradle.html
-    // If Javadoc is generated, this must be specified in that task too.
+    // 源码按 UTF-8 编译，不跟随系统默认编码。
     options.encoding = "UTF-8"
     options.release.set(targetJavaVersion)
 }
@@ -82,12 +98,12 @@ tasks.withType<KotlinCompile>().configureEach {
 }
 
 tasks.jar {
-    from("LICENSE") {
+    from("LICENSE.txt") {
         rename { "${it}_${project.base.archivesName.get()}" }
     }
 }
 
-// configure the maven publication
+// 发布到 Maven 时使用的坐标。
 publishing {
     publications {
         create<MavenPublication>("mavenJava") {
@@ -96,11 +112,8 @@ publishing {
         }
     }
 
-    // See https://docs.gradle.org/current/userguide/publishing_maven.html for information on how to set up publishing.
+    // 发布仓库的写法见 https://docs.gradle.org/current/userguide/publishing_maven.html
     repositories {
-        // Add repositories to publish to here.
-        // Notice: This block does NOT have the same function as the block in the top level.
-        // The repositories here will be used for publishing your artifact, not for
-        // retrieving dependencies.
+        // 发布目标写在这里。上面的 repositories 用来拉依赖，这里只用于发布。
     }
 }

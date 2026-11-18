@@ -1,14 +1,15 @@
 {
     "schemaVersion": 1,
-    "id": "netenoughbandwidthfabric",
+    "id": "notenoughbandwidth",
     "version": "${version}",
-    "name": "NotEnoughBandwidthFabric",
-    "description": "Fabric version of NotEnoughBandwidth mod. Original by USS-Shenzhou.",
+    "name": "Not Enough Bandwidth",
+    "description": "Compresses play-phase traffic with compact headers, zstd aggregation, and a delayed chunk cache. Original by USS-Shenzhou.",
     "authors": [],
     "contact": {},
     "license": "GPL-3.0",
-    "icon": "assets/netenoughbandwidthfabric/icon.png",
+    "icon": "assets/notenoughbandwidth/icon.png",
     "environment": "*",
+    "accessWidener": "notenoughbandwidth.accesswidener",
     "entrypoints": {
         "client": [
             {
@@ -24,9 +25,9 @@
         ]
     },
     "mixins": [
-        "netenoughbandwidthfabric.mixins.json",
+        "notenoughbandwidth.mixins.json",
         {
-            "config": "netenoughbandwidthfabric.client.mixins.json",
+            "config": "notenoughbandwidth.client.mixins.json",
             "environment": "client"
         }
     ],

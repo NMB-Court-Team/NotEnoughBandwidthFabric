@@ -1,0 +1,11 @@
+accessWidener v2 official
+
+accessible field net/minecraft/network/codec/IdDispatchCodec typeGetter Ljava/util/function/Function;
+accessible field net/minecraft/network/codec/IdDispatchCodec byId Ljava/util/List;
+accessible field net/minecraft/network/codec/IdDispatchCodec toId Lit/unimi/dsi/fastutil/objects/Object2IntMap;
+accessible class net/minecraft/network/codec/IdDispatchCodec$Entry
+
+accessible field net/minecraft/network/Varint21FrameDecoder monitor Lnet/minecraft/network/BandwidthDebugMonitor;
+accessible field net/minecraft/network/PacketEncoder protocolInfo Lnet/minecraft/network/ProtocolInfo;
+accessible field net/minecraft/network/PacketDecoder protocolInfo Lnet/minecraft/network/ProtocolInfo;
+accessible field net/minecraft/network/Connection channel Lio/netty/channel/Channel;

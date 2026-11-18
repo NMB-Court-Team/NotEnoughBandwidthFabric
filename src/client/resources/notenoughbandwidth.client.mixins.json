@@ -1,7 +1,7 @@
 {
     "required": true,
     "minVersion": "0.8",
-    "package": "net.astrorbits.mixin.client",
+    "package": "net.astrorbits.notenoughbandwidth.mixin.client",
     "compatibilityLevel": "JAVA_25",
     "client": [
     ],
