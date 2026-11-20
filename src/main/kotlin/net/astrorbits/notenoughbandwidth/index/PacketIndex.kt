@@ -47,6 +47,13 @@ class PacketIndex(vanilla: List<Identifier>, custom: List<Identifier>, knownFull
         }
     }
 
+    /**
+     * 这条类型能否写进聚合包：能查表，或对端认得它的完整标识。
+     *
+     * 两者都不成立时只能写完整标识，而对端靠标识名分辨完整标识和两个查表 id，所以这类类型不能进聚合包。
+     */
+    fun canEncode(type: Identifier): Boolean = contains(type) || type.toString() in readableNames
+
     fun write(type: Identifier, buf: FriendlyByteBuf) {
         if (NotEnoughBandwidthConfig.get().skips(type) || !contains(type)) {
             buf.writeIdentifier(type)

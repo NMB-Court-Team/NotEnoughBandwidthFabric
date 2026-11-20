@@ -86,6 +86,8 @@ object Aggregation {
     /**
      * 拆分器会再进一次编码。嵌套调用直接返回，避免同一段正文被再压一次。
      * 最外层仍正常写出，因为 Fabric 的拆分器用这次编码结果切包。
+     *
+     * 编码失败或类型标识写不进聚合包的子包，在这之后按原样补发。
      */
     fun writeAggregate(payload: PacketAggregationPayload, buffer: RegistryFriendlyByteBuf) {
         if (writing.get()) {
@@ -97,6 +99,7 @@ object Aggregation {
         } finally {
             writing.set(false)
         }
+        payload.retryRejected()
     }
 
     private fun accept(connection: Connection, packet: Packet<*>, listener: ChannelFutureListener?, flush: Boolean) {
@@ -153,6 +156,15 @@ object Aggregation {
         sendRaw(connection, packet, null, true)
     }
 
+    /**
+     * 不进聚合包、按原样直接发送一条玩法阶段包。
+     *
+     * 发送期间 [bypassing] 为 true，这条包不会再被 [offer] 接管。
+     */
+    fun resend(connection: Connection, packet: Packet<*>) {
+        sendRaw(connection, packet, null, true)
+    }
+
     private fun sendRaw(connection: Connection, packet: Packet<*>, listener: ChannelFutureListener?, flush: Boolean) {
         bypass.set(true)
         try {
@@ -189,8 +201,9 @@ class PendingPacket(val packet: Packet<*>, val type: Identifier)
  * 玩法阶段的聚合包 `notenoughbandwidth:packet_aggregation`。
  *
  * 开头是 boolean。为 true 时接着 VarInt 未压缩长度和 zstd 字节；为 false 时直接是未压缩的子包字节。未压缩长度达到 32 字节才压缩。
- * 每条子包是类型、VarInt 长度和正文。这条连接已有索引时，类型是 namespace id 和 path id 两个 VarInt；类型被跳过或不在索引里时改写完整标识。还没有索引时，类型一律写完整标识。
+ * 每条子包是类型、VarInt 长度和正文。这条连接已有索引时，类型是 namespace id 和 path id 两个 VarInt；索引里没有但对端认得其完整标识的类型写完整标识，两种写法都做不到的类型不进聚合包。还没有索引时，类型一律写完整标识。
  * 已注册提取器的正文在长度之内做本次去重。
+ * 编码失败或类型标识写不进聚合包的子包，在聚合包写出后按原样补发。
  *
  * 拆分器再次进入编码时直接返回，避免同一段正文被再压一次。
  */
@@ -198,6 +211,7 @@ class PacketAggregationPayload : CustomPacketPayload {
     private val pending: List<PendingPacket>?
     private val protocol: ProtocolInfo<*>?
     private val connection: Connection?
+    private val rejected = ArrayList<PendingPacket>()
     private var inbound: RegistryFriendlyByteBuf? = null
     var bakedSize: Int = 0
 
@@ -251,6 +265,23 @@ class PacketAggregationPayload : CustomPacketPayload {
         }
     }
 
+    /**
+     * 补发没有写进聚合包、改按原样发送的子包。
+     *
+     * 补发提交到 [NebScheduler]，排在聚合包之后写出，这些子包之间保持原来的发送顺序。连接已断开时不再补发。
+     */
+    fun retryRejected() {
+        val connection = this.connection ?: return
+        if (rejected.isEmpty() || !connection.isConnected) {
+            return
+        }
+        val packets = ArrayList(rejected)
+        rejected.clear()
+        for (packet in packets) {
+            NebScheduler.launch { Aggregation.resend(connection, packet.packet) }
+        }
+    }
+
     fun handle(connection: Connection, listener: PacketListener) {
         val data = inbound ?: return
         val protocol = Aggregation.inboundProtocol(connection)
@@ -295,6 +326,11 @@ class PacketAggregationPayload : CustomPacketPayload {
         }
     }
 
+    /**
+     * 写一条子包：类型标识、正文长度和正文。
+     *
+     * 编码失败或类型标识写不进聚合包的子包，记进 [rejected] 等补发，不写进聚合包。
+     */
     private fun writeOne(
         raw: RegistryFriendlyByteBuf,
         packet: PendingPacket,
@@ -302,14 +338,19 @@ class PacketAggregationPayload : CustomPacketPayload {
         connection: Connection,
         table: DedupTable,
     ) {
+        val index = PlayPayloadSync.index(connection)
+        if (index != null && !index.canEncode(packet.type)) {
+            rejected.add(packet)
+            return
+        }
         val body = RegistryFriendlyByteBuf(Unpooled.buffer(), raw.registryAccess())
         try {
-            if (!PacketBodies.encode(body, protocol, connection.sending, packet.packet)) {
+            if (!PacketBodies.encode(body, protocol, packet.packet)) {
+                rejected.add(packet)
                 return
             }
             val transformed = transform(packet.type, body, raw, table)
             try {
-                val index = PlayPayloadSync.index(connection)
                 if (index == null) {
                     raw.writeIdentifier(packet.type)
                 } else {
