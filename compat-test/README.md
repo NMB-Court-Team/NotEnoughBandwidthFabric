@@ -181,7 +181,7 @@ Get-ChildItem run-client\mods,run-server\mods -Filter *.jar.disabled -File |
 
 **客户端在加载界面崩溃（`Missing uniform Globals`）**
 
-这是 Minecraft 26.2 自身的启动竞态（首帧渲染前图集动画已开始上传），模组多、启动慢会放大。本项目已用 `TextureAtlasMixin` 在全局 uniform 就绪前跳过图集 tick 来规避；若日志里仍出现，说明项目类没有编译进 classpath（先 `gradlew build`）。
+这是 Minecraft 26.2 自身的启动竞态（首帧渲染前图集动画已开始上传），模组多、启动慢会放大。规避方式已独立成单独模组 `TextureAtlasRaceFix`（与本仓库相邻的 `../TextureAtlasRaceFix`），NEB 只保留终端包修复；测试时把 `textureatlasracefix-1.0.0.jar` 放进 `run-client/mods` 即可。若日志里仍出现且该模组已安装，先确认它确实被加载。
 
 **启动参数模板失效（移动了项目目录 / 重装了 Gradle 缓存）**
 

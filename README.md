@@ -5,7 +5,6 @@ Fabric mod that compresses play-phase traffic with compact headers, zstd aggrega
 ## Additional fixes shipped by this port
 
 - **Terminal packets bypass aggregation.** The configuration-to-play handshake packet is no longer delayed to the aggregation worker; `ProtocolSwapHandler` needs it to pass through `PacketEncoder` synchronously, otherwise the following `setupOutboundProtocol` task has nowhere to go and the client is disconnected with "network protocol error" (observed in roughly 8% of joins before the fix).
-- **Atlas animation no longer races the first frame.** In a development environment Minecraft 26.2 can crash in the loading screen with `Missing uniform Globals (should be UNIFORM_BUFFER)` when texture-atlas animations tick before `GlobalSettingsUniform` exists (more mods means a longer startup window). `TextureAtlasMixin` skips atlas ticking until the global uniform is ready.
 
 ## Copyright and License
 
