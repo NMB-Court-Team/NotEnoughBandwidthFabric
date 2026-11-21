@@ -48,10 +48,12 @@ SERVER_DONE = 'Done ('
 JOIN_LINE = PLAYER + ' joined the game'
 NEB_RE = re.compile(r'^\s*-\s+notenoughbandwidth\b', re.M)
 
+# Only markers that belong to the game connection itself. Generic network errors
+# ("Read timed out", "Connection reset", ...) are emitted by mods for their own
+# HTTP requests (Xaero, update checkers) and must not count as a disconnect.
 CLIENT_DISCONNECT_RE = re.compile(
     r'Client disconnected with reason|Internal Exception|Network Protocol Error|'
-    r'网络协议|Lost connection to the server|Connection reset|Read timed out|'
-    r'Connection timed out|Connection refused', re.I)
+    r'网络协议|Lost connection to the server|Disconnected from server', re.I)
 SERVER_DISCONNECT_RE = re.compile(r'%s lost connection' % PLAYER, re.I)
 
 
@@ -91,8 +93,15 @@ def closure_ids(meta, side, seeds):
     return selected
 
 
+ALL_MODS = '__all__'
+EXCLUDED = set()
+
+
 def enabled_sets(meta, target):
     ids = {s: {e['id'] for e in meta[s]} for s in ('client', 'server')}
+    if target == ALL_MODS:
+        return {side: (ids[side] | set(BASELINE)) - EXCLUDED
+                for side in ('client', 'server')}
     result = {}
     for side in ('client', 'server'):
         other = 'server' if side == 'client' else 'client'
@@ -279,7 +288,7 @@ class Test:
         self.target = target
         self.sets = enabled_sets(meta, target) if target else {
             'client': set(BASELINE), 'server': set(BASELINE)}
-        name = target or 'baseline'
+        name = 'all-mods' if target == ALL_MODS else (target or 'baseline')
         self.dir = os.path.join(run_root, '%02d-%s' % (seq, name))
         os.makedirs(self.dir, exist_ok=True)
         self.attempts = []
@@ -288,8 +297,9 @@ class Test:
         self.neb = {}
 
     def write_result(self):
+        label = 'all-mods' if self.target == ALL_MODS else (self.target or 'baseline')
         lines = []
-        lines.append('test: %s' % (self.target or 'baseline'))
+        lines.append('test: %s' % label)
         lines.append('directory: %s' % self.dir)
         lines.append('final verdict: %s' % self.verdict)
         lines.append('')
@@ -424,23 +434,28 @@ def run_attempt(test, moddirs, args):
                 cli.poll() is None, len(new_crash), tail(c_text, 6), tail(s_text, 4))
             return rec, s_text, c_text, None
 
-        # observe the post-join window
+        # observe the post-join window; only lines written after the join can be
+        # a disconnect caused by this session
         rec['verdict'] = 'PASS'
+        join_client_off = len(c_text)
+        join_server_off = len(s_text)
         end = time.time() + args.post
         while time.time() < end:
             c_text = read_text(client_log)
             s_text = read_text(server_log)
-            m = CLIENT_DISCONNECT_RE.search(c_text)
+            c_new = c_text[join_client_off:]
+            s_new = s_text[join_server_off:]
+            m = CLIENT_DISCONNECT_RE.search(c_new)
             if m:
                 rec['verdict'] = 'DISCONNECT'
-                rec['disconnect'] = 'client: ' + first_matching_line(c_text, CLIENT_DISCONNECT_RE)
-                rec['server_disconnect'] = first_matching_line(s_text, SERVER_DISCONNECT_RE)
+                rec['disconnect'] = 'client: ' + first_matching_line(c_new, CLIENT_DISCONNECT_RE)
+                rec['server_disconnect'] = first_matching_line(s_new, SERVER_DISCONNECT_RE)
                 break
-            m2 = SERVER_DISCONNECT_RE.search(s_text)
+            m2 = SERVER_DISCONNECT_RE.search(s_new)
             if m2:
                 rec['verdict'] = 'DISCONNECT'
-                rec['disconnect'] = 'server: ' + first_matching_line(s_text, SERVER_DISCONNECT_RE)
-                rec['client_disconnect'] = first_matching_line(c_text, CLIENT_DISCONNECT_RE)
+                rec['disconnect'] = 'server: ' + first_matching_line(s_new, SERVER_DISCONNECT_RE)
+                rec['client_disconnect'] = first_matching_line(c_new, CLIENT_DISCONNECT_RE)
                 break
             if cli.poll() is not None:
                 rec['verdict'] = 'CLIENT_EXITED'
@@ -489,8 +504,8 @@ def run_test(test, moddirs, meta, args):
         if port_open():
             wait_port_free(10)
         rec, s_text, c_text, _ = run_attempt(test, moddirs, args)
-        test.neb['server'] = bool(NEB_RE.search(s_text or ''))
-        test.neb['client'] = bool(NEB_RE.search(c_text or ''))
+        test.neb['server'] = test.neb.get('server') or bool(NEB_RE.search(s_text or ''))
+        test.neb['client'] = test.neb.get('client') or bool(NEB_RE.search(c_text or ''))
         test.attempts.append(rec)
         with open(os.path.join(test.dir, 'client.log'), 'w', encoding='utf-8') as fh:
             fh.write(c_text or '')
@@ -509,12 +524,16 @@ def run_test(test, moddirs, meta, args):
                                              rec.get('duration', 0)), flush=True)
         if rec['verdict'] == 'PASS' and not args.repeat:
             break
-        if rec['verdict'] in ('SERVER_FAIL', 'ERROR'):
+        if rec['verdict'] == 'ERROR':
+            # harness-level failure, retrying cannot help
             break
+        # SERVER_FAIL from a third-party mod is often intermittent (for example
+        # better-fabric-console in a dev classpath), so keep retrying it.
 
     verdicts = [a['verdict'] for a in test.attempts]
     if 'PASS' in verdicts:
-        test.verdict = 'FLAKY_OK' if len(verdicts) > 1 else 'COMPATIBLE'
+        # --repeat runs every attempt, so more than one PASS is still a clean pass
+        test.verdict = 'COMPATIBLE' if all(v == 'PASS' for v in verdicts) else 'FLAKY_OK'
     elif verdicts.count('DISCONNECT') >= 2:
         test.verdict = 'CONFLICT'
     elif 'DISCONNECT' in verdicts:
@@ -580,6 +599,11 @@ def main():
                     help='comma separated mod ids to skip')
     ap.add_argument('--baseline', action='store_true',
                     help='only run the NEB baseline (no third-party mods)')
+    ap.add_argument('--all', action='store_true',
+                    help='enable every mod on both sides and run one join test per attempt '
+                         '(fast end-to-end check, no per-mod isolation)')
+    ap.add_argument('--all-except', default='',
+                    help='with --all: comma separated mod ids to leave disabled (bisecting)')
     ap.add_argument('--dry-run', action='store_true',
                     help='print the test plan and exit, without touching mod files')
     ap.add_argument('--attempts', type=int, default=3,
@@ -601,7 +625,7 @@ def main():
                     help='path to java.exe (default: first existing candidate)')
     args = ap.parse_args()
 
-    global JAVA
+    global JAVA, EXCLUDED
     if args.java:
         if not os.path.isfile(args.java):
             sys.exit('java not found: %s' % args.java)
@@ -610,14 +634,26 @@ def main():
     if not os.path.isfile(META):
         sys.exit('missing %s; run: python compat-test/extract.py' % META)
     meta = load_meta()
+    if args.all_except:
+        EXCLUDED = {x.strip() for x in args.all_except.split(',') if x.strip()}
+        known = {e['id'] for s in ('client', 'server') for e in meta[s]}
+        unknown = sorted(EXCLUDED - known)
+        if unknown:
+            print('unknown ids ignored:', unknown, flush=True)
     run_root = os.path.join(REPORT_ROOT, args.runid)
-    os.makedirs(run_root, exist_ok=True)
 
-    plan = ['baseline'] if args.baseline else build_plan(meta, args.only, args.skip)
+    plan = (['all-mods'] if args.all
+            else ['baseline'] if args.baseline
+            else build_plan(meta, args.only, args.skip))
     if args.dry_run:
         for i, target in enumerate(plan, 1):
             if target == 'baseline':
                 print('%02d baseline: client=%s server=%s' % (i, BASELINE, BASELINE))
+                continue
+            if target == 'all-mods':
+                ids = {s: {e['id'] for e in meta[s]} for s in ('client', 'server')}
+                print('%02d all-mods: client=%d ids server=%d ids' % (
+                    i, len(ids['client']), len(ids['server'])))
                 continue
             sets = enabled_sets(meta, target)
             print('%02d %s' % (i, target))
@@ -626,6 +662,7 @@ def main():
         print('total %d tests, report root %s' % (len(plan), run_root))
         return
 
+    os.makedirs(run_root, exist_ok=True)
     moddirs = {'client': ModDir(os.path.join(CLIENT_DIR, 'mods')),
                'server': ModDir(os.path.join(SERVER_DIR, 'mods'))}
     print('java:', JAVA, flush=True)
@@ -635,7 +672,7 @@ def main():
     validated = {'client': set(), 'server': set()}
     try:
         for i, target in enumerate(plan, 1):
-            if target != 'baseline':
+            if target not in ('baseline', 'all-mods'):
                 need = []
                 for side in ('client', 'server'):
                     if target in {e['id'] for e in meta[side]} and target not in validated[side]:
@@ -646,15 +683,18 @@ def main():
                                   'dir': None, 'sides': []})
                     continue
             print('[%02d] %s' % (i, target), flush=True)
-            t = Test(i, None if target == 'baseline' else target, meta, run_root)
+            test_target = (None if target == 'baseline'
+                           else ALL_MODS if target == 'all-mods' else target)
+            t = Test(i, test_target, meta, run_root)
             run_test(t, moddirs, meta, args)
             if t.verdict in ('COMPATIBLE', 'FLAKY_OK'):
                 for side in ('client', 'server'):
                     validated[side] |= t.sets[side]
             tests.append({'seq': i, 'target': target, 'verdict': t.verdict,
                           'dir': os.path.relpath(t.dir, ROOT),
-                          'sides': [s for s in ('client', 'server')
-                                    if target and target in {e['id'] for e in meta[s]}]})
+                          'sides': (['client', 'server'] if target == 'all-mods'
+                                    else [s for s in ('client', 'server')
+                                          if target and target in {e['id'] for e in meta[s]}])})
             with open(os.path.join(run_root, 'summary.json'), 'w', encoding='utf-8') as fh:
                 json.dump({'runid': args.runid, 'tests': tests}, fh,
                           ensure_ascii=False, indent=1)

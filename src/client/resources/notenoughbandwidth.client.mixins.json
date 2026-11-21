@@ -4,6 +4,7 @@
     "package": "net.astrorbits.notenoughbandwidth.mixin.client",
     "compatibilityLevel": "JAVA_25",
     "client": [
+        "TextureAtlasMixin"
     ],
     "injectors": {
         "defaultRequire": 1

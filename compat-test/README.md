@@ -52,6 +52,9 @@ python compat-test/harness.py --baseline --post 30
 # 4. 全量测试（约 47 个用例，每个 1~2 分钟，失败会重试）
 python compat-test/harness.py --attempts 3 --post 40 --runid full-20261122
 
+# 4b. 快速联调：全部模组一起装，连跑 N 次（不逐模组隔离，适合验证 NEB 自身改动）
+python compat-test/harness.py --all --attempts 12 --repeat --post 40 --runid fix-verify-all
+
 # 5. 生成中文报告
 python compat-test/report.py full-20261122
 ```
@@ -65,6 +68,8 @@ python compat-test/report.py full-20261122
 | `--only a,b` | 空（全部） | 只测指定 mod id，逗号分隔 |
 | `--skip a,b` | 空 | 跳过指定 mod id |
 | `--baseline` | 关 | 只跑 NEB 基线，不装第三方模组 |
+| `--all` | 关 | 两个 mods 目录全部启用，只做“进服 + 观察”测试，不逐模组隔离 |
+| `--all-except a,b` | 空 | 配合 `--all` 使用：这些 mod id 保持禁用，用于二分排查 |
 | `--dry-run` | 关 | 只打印测试计划并退出，不改动 mods 目录 |
 | `--attempts N` | 3 | 每个模组最多尝试次数；通过一次即停止 |
 | `--post N` | 40 | 进服成功后继续观察的秒数 |
@@ -82,7 +87,7 @@ python compat-test/report.py full-20261122
 | 尝试结果 | 判定依据 |
 |---|---|
 | `PASS` | 服务端日志出现 `DevPlayer joined the game`，且观察窗口内没有断连 |
-| `DISCONNECT` | 客户端日志命中 `Client disconnected with reason` / `Internal Exception` / `Network Protocol Error` / `网络协议` / `Connection reset` / `Read timed out` 等；或服务端出现 `DevPlayer lost connection`（仅统计结束进程前的日志） |
+| `DISCONNECT` | 进服**之后**的客户端日志命中 `Client disconnected with reason` / `Internal Exception` / `Network Protocol Error` / `网络协议` / `Lost connection to the server`，或服务端出现 `DevPlayer lost connection`（仅统计结束进程前的日志）。模组自己请求 HTTP 产生的 `Read timed out`、`Connection reset` 之类不算断连 |
 | `CRASH` | 客户端在 `run-client/crash-reports` 下生成了新的崩溃报告 |
 | `CLIENT_EXITED` | 客户端在进服前就退出了 |
 | `SERVER_FAIL` | 服务端没有到达 `Done (`，或启动过程中退出 |
@@ -168,11 +173,15 @@ Get-ChildItem run-client\mods,run-server\mods -Filter *.jar.disabled -File |
 
 **报告里出现“兼容（首次不稳定，重试后进入）”**
 
-这是已知现象：NEB 自身在配置阶段有约 8% 概率断连（`网络协议错误`），与第三方模组无关，重试即可通过。报告 3.x 节有根因分析。
+`FLAKY_OK` 在历史上是 NEB 自身在 configuration→play 切换时约 8% 概率断连（`网络协议错误`）造成的。该问题已在 `Aggregation.offer` 里修复（终端包不再走聚合），并在本工具的 `--all` 复测里验证。如果重新出现这类断连，先确认 `gradlew build` 已包含最新代码（`build/classes` 是 harness 的 classpath 来源）。
 
-**客户端一直进不去服务器**
+**全模组一起跑时服务端 5 秒内退出（`SERVER_FAIL`）**
 
-先看 `NN-*/client.log` 末尾和 `crash-*.txt`。图形驱动引起的崩溃（例如 `Missing uniform Globals`）不是模组冲突，重试或换渲染后端即可。
+常见于 `better-fabric-console` 在开发环境 classpath 下与 configurate/kyori 的版本冲突，报 `NoSuchFieldError ... OptionSchema SCHEMA`。这是第三方模组的间歇性问题，与 NEB 无关；harness 会自动重试，必要时用 `--all-except better-fabric-console` 排除后继续。
+
+**客户端在加载界面崩溃（`Missing uniform Globals`）**
+
+这是 Minecraft 26.2 自身的启动竞态（首帧渲染前图集动画已开始上传），模组多、启动慢会放大。本项目已用 `TextureAtlasMixin` 在全局 uniform 就绪前跳过图集 tick 来规避；若日志里仍出现，说明项目类没有编译进 classpath（先 `gradlew build`）。
 
 **启动参数模板失效（移动了项目目录 / 重装了 Gradle 缓存）**
 

@@ -33,7 +33,7 @@ import java.util.WeakHashMap
 /**
  * 按连接把玩法阶段的包攒进 20ms 窗口，再打成一个 [PacketAggregationPayload]。
  *
- * 本地连接和玩法阶段以外的包不接管。公共黑名单、跳过事件里的包，以及 [NotEnoughBandwidthConfig.compatibleMode] 为 true 时用户黑名单里的包，会先刷出缓冲再原样发送。
+ * 本地连接、终端包和玩法阶段以外的包不接管。公共黑名单、跳过事件里的包，以及 [NotEnoughBandwidthConfig.compatibleMode] 为 true 时用户黑名单里的包，会先刷出缓冲再原样发送。
  * [BundlePacket] 先拆开，再按子包逐个处理。
  */
 object Aggregation {
@@ -67,6 +67,12 @@ object Aggregation {
      */
     @JvmStatic
     fun offer(connection: Connection, packet: Packet<*>, listener: ChannelFutureListener?, flush: Boolean): Boolean {
+        // 终端包（configuration ↔ play 切换）必须走原版同步编码链。ProtocolSwapHandler 依赖
+        // PacketEncoder 编码完这些包之后再安装 UnconfiguredPipelineHandler.Outbound；若被延迟到后台线程，
+        // 紧接着的 setupOutboundProtocol 会找不到目标处理器，连接会被断开。
+        if (packet.isTerminal) {
+            return false
+        }
         if (bypass.get()) {
             return false
         }
