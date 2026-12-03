@@ -57,6 +57,9 @@ object PacketBodies {
     /**
      * 还原一条子包并交给 [listener] 处理。
      *
+     * 这条子包在还原、解码或处理阶段抛出的 [Exception] 在本方法内记录后不再向外传播；[Error] 等
+     * 非 [Exception] 的失败仍会抛出。
+     *
      * @param type 聚合包写下的类型标识，原版包是包类型标识，自定义包是 payload 标识。
      * @param body 子包正文，读取位置在正文开头。
      * @param table 本次聚合包共用的去重表。
@@ -68,14 +71,19 @@ object PacketBodies {
         body: RegistryFriendlyByteBuf,
         table: DedupTable,
     ) {
-        val restored = restore(type, body, table)
+        var restored: RegistryFriendlyByteBuf? = null
         try {
+            restored = restore(type, body, table)
             if (!handleVanilla(listener, protocol, type, restored)) {
                 handleCustom(listener, protocol.flow(), type, restored)
             }
+        } catch (exception: Exception) {
+            // 子包正文是按长度切出的独立缓冲，失败不改变父缓冲的读取位置，丢弃这一条后同批其余子包照常处理。
+            NotEnoughBandwidthMain.LOGGER.error("Skipped: Failed to handle packet {}", type, exception)
         } finally {
-            if (restored !== body) {
-                restored.release()
+            val buffer = restored
+            if (buffer != null && buffer !== body) {
+                buffer.release()
             }
         }
     }

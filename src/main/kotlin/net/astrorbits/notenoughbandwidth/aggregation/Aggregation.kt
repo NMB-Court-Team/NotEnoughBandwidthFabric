@@ -209,7 +209,7 @@ class PendingPacket(val packet: Packet<*>, val type: Identifier)
  * 开头是 boolean。为 true 时接着 VarInt 未压缩长度和 zstd 字节；为 false 时直接是未压缩的子包字节。未压缩长度达到 32 字节才压缩。
  * 每条子包是类型、VarInt 长度和正文。这条连接已有索引时，类型是 namespace id 和 path id 两个 VarInt；索引里没有但对端认得其完整标识的类型写完整标识，两种写法都做不到的类型不进聚合包。还没有索引时，类型一律写完整标识。
  * 已注册提取器的正文在长度之内做本次去重。
- * 编码失败或类型标识写不进聚合包的子包，在聚合包写出后按原样补发。
+ * 编码失败、类型标识写不进聚合包或写出时抛异常的子包，在聚合包写出后按原样补发。
  *
  * 拆分器再次进入编码时直接返回，避免同一段正文被再压一次。
  */
@@ -244,7 +244,15 @@ class PacketAggregationPayload : CustomPacketPayload {
         val table = DedupTable()
         try {
             for (packet in pending) {
-                writeOne(raw, packet, protocol, connection, table)
+                // 这条子包写不进聚合包时退回已写出的字节，改按原样补发，同批其余子包照常写入。
+                val mark = raw.writerIndex()
+                try {
+                    writeOne(raw, packet, protocol, connection, table)
+                } catch (exception: Exception) {
+                    raw.writerIndex(mark)
+                    rejected.add(packet)
+                    NotEnoughBandwidthMain.LOGGER.error("Failed to aggregate packet {}", packet.type, exception)
+                }
             }
             val rawSize = raw.readableBytes()
             val compress = rawSize >= COMPRESS_THRESHOLD
