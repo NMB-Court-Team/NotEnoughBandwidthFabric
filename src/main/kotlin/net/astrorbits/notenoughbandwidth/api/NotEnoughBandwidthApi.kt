@@ -139,7 +139,7 @@ class DedupTable {
  * 第一次进入配置阶段时冻结的跳过名单和提取器。
  *
  * 冻结前 [skips] 返回 false，[extractorsFor] 返回空列表，事件里的跳过和去重还没生效。
- * 配置里的公共黑名单，以及兼容模式开启时的用户黑名单，在冻结前仍然直通。
+ * 配置里的公共黑名单和用户黑名单在冻结前仍然直通。
  */
 object AggregationHooks {
     @Volatile

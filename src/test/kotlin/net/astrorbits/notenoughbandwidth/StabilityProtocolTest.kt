@@ -24,7 +24,7 @@ import org.junit.jupiter.api.Test
 /**
  * 不启动游戏窗口的协议测试。
  *
- * 覆盖紧凑包头往返、完整标识回退、去重表、探针去重、图案长度、配置夹取、兼容模式黑名单、注册快照冻结，以及一条未连接的 [Connection] 上的 zstd 往返。
+ * 覆盖紧凑包头往返、完整标识回退、去重表、探针去重、图案长度、配置夹取、黑名单直通、注册快照冻结，以及一条未连接的 [Connection] 上的 zstd 往返。
  */
 class StabilityProtocolTest {
     @Test
@@ -129,28 +129,28 @@ class StabilityProtocolTest {
     }
 
     @Test
-    fun configClampsSizeAndWindowAndSkipsTheUserListOnlyInCompatibleMode() {
+    fun configClampsSizeAndWindowAndAlwaysSkipsBothLists() {
         assertEquals(2 * 1024 * 1024, NotEnoughBandwidthConfig().apply { maxPacketSize = "2MB" }.maxPacketSizeByte())
         assertEquals(2 * 1024 * 1024, NotEnoughBandwidthConfig().apply { maxPacketSize = "1MB" }.maxPacketSizeByte())
         assertEquals(64 * 1024 * 1024, NotEnoughBandwidthConfig().apply { maxPacketSize = "80MB" }.maxPacketSizeByte())
         assertEquals(21, NotEnoughBandwidthConfig().apply { contextLevel = 3 }.contextLevel())
         assertEquals(25, NotEnoughBandwidthConfig().apply { contextLevel = 99 }.contextLevel())
         val config = NotEnoughBandwidthConfig.get()
-        val mode = config.compatibleMode
         val blocked = Identifier.fromNamespaceAndPath("example", "blocked")
         val previous = HashSet(config.blackList)
         try {
             config.blackList.add(blocked.toString())
-            config.compatibleMode = false
             assertTrue(config.skips(Identifier.fromNamespaceAndPath("minecraft", "login")))
-            assertFalse(config.skips(blocked))
-            config.compatibleMode = true
             assertTrue(config.skips(blocked))
+            config.blackList.remove(blocked.toString())
+            assertFalse(config.skips(blocked))
         } finally {
-            config.compatibleMode = mode
             config.blackList.clear()
             config.blackList.addAll(previous)
         }
+        // 给代理留的两类包在公共黑名单里，不依赖配置文件。
+        assertTrue(config.skips(Identifier.fromNamespaceAndPath("minecraft", "disconnect")))
+        assertTrue(config.skips(Identifier.fromNamespaceAndPath("minecraft", "keep_alive")))
     }
 
     @Test

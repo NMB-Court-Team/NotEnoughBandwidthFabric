@@ -21,7 +21,7 @@ import java.lang.reflect.Modifier
  * 一条连接上的紧凑包头索引。
  *
  * 子包类型能索引时写成 namespace id 和 path id 两个 VarInt。namespace id 从 1 开始，0 留给保留名 `ILLEGAL`。path id 从 0 开始。
- * 公共黑名单里的类型、兼容模式开启时用户黑名单里的类型，以及不在这张表里的类型，仍写完整的 [Identifier]。
+ * 公共黑名单和用户黑名单里的类型，以及不在这张表里的类型，仍写完整的 [Identifier]。
  * 原版包来自各个 `*PacketTypes` 的静态字段，按标识排序。
  * 自定义包是配置阶段双方列表的交集，同样排序，排在原版包后面。
  * 两端用同一份列表建表，所以同一个标识得到同一对 id。

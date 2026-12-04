@@ -20,8 +20,7 @@ import kotlin.math.roundToInt
  * 保存提交到 [NebScheduler]，不另开线程。
  *
  * 字段：
- * - [compatibleMode] 为 true 时，[blackList] 里的包先刷出缓冲再原样发送。
- * - [blackList] 元素是 `namespace:path`。
+ * - [blackList] 里的包先刷出缓冲再原样发送，没有开关。元素是 `namespace:path`。
  * - [debugLog] 为 true 时，每次压缩打一条英文 debug 日志。
  * - [contextLevel] 是 zstd 窗口的 window log，夹在 21 到 25。
  * - [dccSizeLimit] 是一名玩家延迟区块缓存的数量上限。达到这个数量时丢掉最旧的，维护结束后保留数低于这个值。
@@ -31,7 +30,6 @@ import kotlin.math.roundToInt
  * - [playersDoNotUseContext] 是玩家 UUID 字符串。命中的玩家关闭 zstd 上下文复用。
  */
 class NotEnoughBandwidthConfig {
-    var compatibleMode: Boolean = false
     var blackList: HashSet<String> = hashSetOf(
         "minecraft:command_suggestion",
         "minecraft:command_suggestions",
@@ -40,6 +38,7 @@ class NotEnoughBandwidthConfig {
         "minecraft:chat_command_signed",
         "minecraft:player_info_update",
         "minecraft:player_info_remove",
+        "minecraft:resource_pack",
     )
     var debugLog: Boolean = false
     var contextLevel: Int = 23
@@ -69,10 +68,8 @@ class NotEnoughBandwidthConfig {
     }
 
     fun skips(type: Identifier): Boolean {
-        if (type.toString() in COMMON_BLACKLIST) {
-            return true
-        }
-        return compatibleMode && type.toString() in blackList
+        val id = type.toString()
+        return id in COMMON_BLACKLIST || id in blackList
     }
 
     companion object {
@@ -86,10 +83,13 @@ class NotEnoughBandwidthConfig {
         /**
          * 公共黑名单始终直通。登录和配置完成包留在里面；
          * 本模组的聚合包和统计包也在里面，避免把已经聚合的包再包一层。
+         * 断开包和保活包也在这里：Velocity 这类代理靠断开包处理被踢后的回退，靠保活包统计延迟。
          */
         val COMMON_BLACKLIST: Set<String> = setOf(
             "minecraft:finish_configuration",
             "minecraft:login",
+            "minecraft:disconnect",
+            "minecraft:keep_alive",
             "notenoughbandwidth:packet_aggregation",
             "notenoughbandwidth:stat_query",
             "notenoughbandwidth:stat_respond",
